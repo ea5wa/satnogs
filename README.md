@@ -29,44 +29,28 @@ Opciones del script: `--station`, `--max` (pases por estado), `--status good,bad
 
 ## Actualizar la web al terminar cada pase
 
-GitHub no garantiza la puntualidad de las tareas programadas, así que la estación avisa a GitHub al terminar cada observación con `station/notify_github.py`. El script consulta SatNOGS cada 30 segundos hasta que el audio y el waterfall de ese pase están subidos, y entonces lanza el workflow, que publica la web en 1 o 2 minutos. Solo avisa en los pases FM y FMN (variable `NOTIFY_MODES`). Solo usa Python estándar, que ya está en la imagen de satnogs-client.
+GitHub no garantiza la puntualidad de las tareas programadas, así que la Raspberry de la estación vigila SatNOGS con `station/satnogs_web_watch.py`, lanzado por cron cada 2 minutos. Cuando hay un pase FM o FMN nuevo con el audio y el waterfall subidos, avisa a GitHub y el workflow publica la web en 1 o 2 minutos. No depende de satnogs-client ni de su contenedor Docker.
 
-### 1. Crear el token
+### 1. Token de GitHub
 
-En GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-- *Repository access*: **Only select repositories** → `ea5wa/satnogs`.
-- *Permissions → Repository permissions → Contents*: **Read and write**.
+**Settings → Developer settings → Fine-grained tokens**: acceso solo a `ea5wa/satnogs`, permiso **Contents: Read and write**.
 
-### 2. Copiar el script y el token a la estación
+### 2. Instalación en la Raspberry (fuera de Docker)
 
 ```
-sudo curl -fsSLo /usr/local/bin/notify_github.py https://raw.githubusercontent.com/ea5wa/satnogs/main/station/notify_github.py
-sudo chmod 755 /usr/local/bin/notify_github.py
-echo 'github_pat_...' | sudo tee /etc/satnogs-github-token >/dev/null
-sudo chmod 644 /etc/satnogs-github-token
+sudo curl -fsSLo /usr/local/bin/satnogs_web_watch.py https://raw.githubusercontent.com/ea5wa/satnogs/main/station/satnogs_web_watch.py
+sudo nano /etc/satnogs-github-token          # pegar el token, guardar
+sudo chmod 600 /etc/satnogs-github-token
+echo '*/2 * * * * root /usr/bin/python3 /usr/local/bin/satnogs_web_watch.py' | sudo tee /etc/cron.d/satnogs-web
 ```
 
-### 3. Configurarlo en satnogs-setup
-
-`sudo satnogs-setup` → **Advanced** → `SATNOGS_POST_OBSERVATION_SCRIPT`:
+### 3. Probarlo
 
 ```
-env GITHUB_TOKEN_FILE=/etc/satnogs-github-token /usr/local/bin/notify_github.py {{ID}}
+sudo python3 /usr/local/bin/satnogs_web_watch.py; sudo cat /var/log/satnogs-web-watch.log
 ```
 
-Guarda y aplica la configuración. Si ya tenías un script de post-observación, llama a este desde el tuyo.
-
-### 4. Probarlo
-
-Sin esperar a un pase (lanza una actualización en unos segundos):
-
-```
-NOTIFY_DELAY=0 GITHUB_TOKEN_FILE=/etc/satnogs-github-token /usr/local/bin/notify_github.py prueba
-```
-
-Debe mostrar `aviso enviado (HTTP 204)`. Tras el siguiente pase, en la pestaña **Actions** del repositorio debe aparecer una ejecución `repository_dispatch` unos 3 minutos después del final.
-
-**Con satnogs-client en Docker:** el script se ejecuta dentro del contenedor, así que `/usr/local/bin/notify_github.py` y `/etc/satnogs-github-token` tienen que existir también ahí. Si tras un pase no aparece ninguna ejecución en Actions, compruébalo con `docker ps` (nombre del contenedor del cliente) y `docker exec NOMBRE ls -l /usr/local/bin/notify_github.py /etc/satnogs-github-token`. Si no están, copia los dos archivos a una carpeta que el contenedor vea y usa esas rutas en `SATNOGS_POST_OBSERVATION_SCRIPT`.
+Si hay pases FM/FMN en las últimas 6 horas, avisa de ellos (`aviso enviado (HTTP 204)`); si no, no escribe nada. Cada aviso queda en `/var/log/satnogs-web-watch.log` y en la pestaña **Actions** aparece una ejecución `repository_dispatch`.
 
 ## Licencia de los datos
 
