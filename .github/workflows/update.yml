@@ -1,9 +1,13 @@
 name: Actualizar observaciones y publicar
 
 on:
+  # Lo normal es que la estación lance este workflow al terminar cada pase (ver station/).
+  # El cron es solo un respaldo: GitHub no garantiza su puntualidad.
   schedule:
-    - cron: "17 * * * *"   # cada hora
+    - cron: "*/30 * * * *"
   workflow_dispatch:
+  repository_dispatch:
+    types: [observacion]
   push:
     branches: [main]
 
@@ -31,7 +35,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add data/observations.json
-          git diff --cached --quiet || (git commit -m "Actualizar observaciones" && git push)
+          git diff --cached --quiet || (git commit -m "Actualizar observaciones" && git pull --rebase && git push)
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

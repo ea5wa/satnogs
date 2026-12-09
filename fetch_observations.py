@@ -2,8 +2,9 @@
 """Descarga las observaciones de una estación SatNOGS y genera data/observations.json.
 
 Uso:
-    python fetch_observations.py                 # estación 342, últimos ~200 pases FM/FMN buenos
-    python fetch_observations.py --station 342 --max 400 --status good,bad --modes FM,FMN,AFSK
+    python fetch_observations.py                 # estación 342, últimos ~200 pases FM/FMN (incremental)
+    python fetch_observations.py --station 342 --max 400 --modes FM,FMN,AFSK
+    python fetch_observations.py --full          # volver a descargar todo
 
 Solo usa la biblioteca estándar de Python.
 """
@@ -70,41 +71,73 @@ def slim(o):
     }
 
 
+def fetch(args, status, modes, stop_before=None, max_pages=None):
+    """Descarga observaciones de un estado. Para al llegar a 'stop_before' (ISO) o al límite."""
+    out, station, pages = [], None, 0
+    url = API + "?" + urllib.parse.urlencode({"ground_station": args.station, "status": status, "format": "json"})
+    while url and pages < (max_pages or args.max_pages) and len(out) < args.max:
+        pages += 1
+        page, link = get(url)
+        if not page:
+            break
+        if station is None:
+            p = page[0]
+            station = {"id": args.station, "name": p.get("station_name"), "lat": p.get("station_lat"),
+                       "lng": p.get("station_lng"), "alt": p.get("station_alt")}
+        out.extend(slim(o) for o in page if not modes or (o.get("transmitter_mode") or "").upper() in modes)
+        if stop_before and page[-1]["start"] < stop_before:
+            break
+        url = next_url(link)
+        time.sleep(1)  # ser amables con la API
+    return out, station
+
+
+def iso(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--station", type=int, default=342)
     ap.add_argument("--max", type=int, default=200, help="máximo de observaciones a guardar")
     ap.add_argument("--modes", default="FM,FMN", help="modos a incluir, separados por comas; vacío = todos")
-    ap.add_argument("--max-pages", type=int, default=60, help="límite de páginas de la API por estado")
-    ap.add_argument("--status", default="good", help="estados separados por comas: good,bad,failed,unknown")
+    ap.add_argument("--max-pages", type=int, default=60, help="límite de páginas de la API")
+    ap.add_argument("--full", action="store_true", help="descarga todo de nuevo en lugar de solo lo reciente")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "observations.json"))
     args = ap.parse_args()
-
     modes = {m.strip().upper() for m in args.modes.split(",") if m.strip()}
-    obs, station = [], None
-    for status in args.status.split(","):
-        pages = 0
-        url = API + "?" + urllib.parse.urlencode({"ground_station": args.station, "status": status.strip(), "format": "json"})
-        while url and pages < args.max_pages and len([o for o in obs if o["status"] == status]) < args.max:
-            pages += 1
-            page, link = get(url)
-            if not page:
-                break
-            if station is None:
-                p = page[0]
-                station = {"id": args.station, "name": p.get("station_name"), "lat": p.get("station_lat"),
-                           "lng": p.get("station_lng"), "alt": p.get("station_alt")}
-            obs.extend(slim(o) for o in page
-                       if not modes or (o.get("transmitter_mode") or "").upper() in modes)
-            url = next_url(link)
-            time.sleep(1.5)  # ser amables con la API
 
-    obs.sort(key=lambda o: o["start"], reverse=True)
+    old = {}
+    if not args.full and os.path.exists(args.out):
+        with open(args.out, encoding="utf-8") as f:
+            old = json.load(f)
+    known = {o["id"]: o for o in old.get("observations", [])}
+    now = time.time()
+
+    # Pases validados como buenos. En modo incremental basta con los últimos 2 días
+    # (por si alguno se valida o se corrige tarde).
+    incremental = len(known) >= args.max // 2
+    good, station = fetch(args, "good", modes, stop_before=iso(now - 2 * 86400) if incremental else None)
+    # Pases recién terminados que la red aún no ha validado (status "unknown"): se muestran ya
+    # y se sustituyen por la versión validada en la siguiente actualización.
+    recent, st2 = fetch(args, "unknown", modes, stop_before=iso(now - 6 * 3600), max_pages=2)
+    recent = [o for o in recent if o["end"] >= iso(now - 6 * 3600) and o["audio"]]
+
+    # Quitar pendientes antiguos que ya no aparecen como "unknown" (se validaron como malos o fallidos)
+    recent_ids = {o["id"] for o in recent}
+    for i, o in list(known.items()):
+        if o["status"] != "good" and i not in recent_ids:
+            del known[i]
+    for o in recent + good:  # "good" al final: tiene prioridad sobre "unknown"
+        known[o["id"]] = o
+
+    obs = sorted(known.values(), key=lambda o: o["start"], reverse=True)[:args.max]
+    station = station or st2 or old.get("station")
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    data = {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "station": station, "observations": obs}
+    data = {"generated": iso(time.time()), "station": station, "observations": obs}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"{len(obs)} observaciones guardadas en {args.out}")
+    print(f"{len(obs)} observaciones guardadas ({len(good)} buenas recientes, {len(recent)} pendientes de validar)")
 
 
 if __name__ == "__main__":
