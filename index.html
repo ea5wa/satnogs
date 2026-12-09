@@ -133,7 +133,7 @@ function render(data) {
   document.title = (st.name || 'Estación') + ' · SatNOGS';
   $('#title').textContent = st.name || 'Observaciones SatNOGS';
   $('#sub').innerHTML = `Estación SatNOGS <a href="https://network.satnogs.org/stations/${esc(st.id)}/">#${esc(st.id)}</a>` +
-    (st.lat != null ? ` · ${esc(st.lat)}°, ${esc(st.lng)}° · ${esc(st.alt)} m` : '');
+    ' · situada en La Pobla Llarga (Valencia)';
   const sats = new Set(all.map(o => o.sat));
   const hrs = all.filter(o => o.audio).reduce((t, o) => t + (new Date(o.end) - new Date(o.start)), 0) / 36e5;
   $('#stats').innerHTML = [[all.length, 'pases FM publicados'], [sats.size, 'satélites distintos'], [hrs.toFixed(1).replace('.', ','), 'horas de audio']]
