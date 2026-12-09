@@ -29,23 +29,62 @@ Opciones del script: `--station`, `--max` (pases por estado), `--status good,bad
 
 ## Actualizar la web al terminar cada pase
 
-GitHub no garantiza la puntualidad de las tareas programadas, así que la estación avisa a GitHub al terminar cada observación con `station/notify_github.sh`. El script espera 3 minutos y lanza el workflow, por lo que la web se actualiza unos 5 minutos después del final del pase.
+GitHub no garantiza la puntualidad de las tareas programadas, así que la estación avisa a GitHub al terminar cada observación con `station/notify_github.py`. El script espera 3 minutos y lanza el workflow, por lo que la web se actualiza unos 5 minutos después del final del pase. Solo usa Python estándar, que ya está en la imagen de satnogs-client.
 
-1. Crea un token en GitHub: **Settings → Developer settings → Fine-grained tokens → Generate new token**.
-   - *Repository access*: solo `ea5wa/satnogs`.
-   - *Permissions → Contents*: **Read and write** (es lo que exige el aviso `repository_dispatch`).
-2. En la estación, copia `station/notify_github.sh` (por ejemplo a `/usr/local/bin/`), dale permisos de ejecución y guarda el token:
-   ```
-   sudo install -m 755 notify_github.sh /usr/local/bin/notify_github.sh
-   echo 'github_pat_...' | sudo tee /etc/satnogs-github-token >/dev/null
-   sudo chown satnogs /etc/satnogs-github-token && sudo chmod 600 /etc/satnogs-github-token
-   ```
-3. En `sudo satnogs-setup` → **Advanced** → `SATNOGS_POST_OBSERVATION_SCRIPT`, pon:
-   ```
-   /usr/local/bin/notify_github.sh {{ID}}
-   ```
-   Si ya tienes otro script de post-observación, llama a este desde el tuyo.
-   Con la instalación en Docker, el script y el token deben estar dentro del contenedor (montados como volumen) y la variable va en `station.env`.
+### 1. Crear el token
+
+En GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+- *Repository access*: **Only select repositories** → `ea5wa/satnogs`.
+- *Permissions → Repository permissions → Contents*: **Read and write**.
+
+### 2. Instalación con Docker
+
+En la carpeta de la estación (donde están `docker-compose.yml` y `station.env`):
+
+```
+curl -fsSLo notify_github.py https://raw.githubusercontent.com/ea5wa/satnogs/main/station/notify_github.py
+chmod 755 notify_github.py
+echo 'github_pat_...' > github-token
+chmod 644 github-token
+```
+
+`github-token` necesita permiso de lectura para el usuario del contenedor. Si prefieres `chmod 600`, haz además `sudo chown $(docker compose exec satnogs_client id -u) github-token`.
+
+En `docker-compose.yml`, añade dos volúmenes al servicio de satnogs-client (normalmente `satnogs_client`):
+
+```yaml
+    volumes:
+      - ./notify_github.py:/usr/local/bin/notify_github.py:ro
+      - ./github-token:/run/secrets/github-token:ro
+```
+
+En `station.env`:
+
+```
+SATNOGS_POST_OBSERVATION_SCRIPT=/usr/local/bin/notify_github.py {{ID}}
+```
+
+Si ya tenías un script de post-observación, llama a este desde el tuyo. Aplica los cambios con:
+
+```
+docker compose up -d
+```
+
+Para probarlo sin esperar a un pase (lanza una actualización en unos segundos):
+
+```
+docker compose exec -e NOTIFY_DELAY=0 satnogs_client /usr/local/bin/notify_github.py prueba
+```
+
+Debe mostrar `aviso enviado (HTTP 204)`.
+
+### Instalación clásica (sin Docker)
+
+Copia el script a `/usr/local/bin/`, guarda el token en `/etc/satnogs-github-token` (propietario `satnogs`, permisos 600) y en `sudo satnogs-setup` → **Advanced** → `SATNOGS_POST_OBSERVATION_SCRIPT` pon:
+
+```
+env GITHUB_TOKEN_FILE=/etc/satnogs-github-token /usr/local/bin/notify_github.py {{ID}}
+```
 
 ## Licencia de los datos
 
