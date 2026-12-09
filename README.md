@@ -29,7 +29,7 @@ Opciones del script: `--station`, `--max` (pases por estado), `--status good,bad
 
 ## Actualizar la web al terminar cada pase
 
-GitHub no garantiza la puntualidad de las tareas programadas, así que la estación avisa a GitHub al terminar cada observación con `station/notify_github.py`. El script espera 3 minutos y lanza el workflow, por lo que la web se actualiza unos 5 minutos después del final del pase. Solo usa Python estándar, que ya está en la imagen de satnogs-client.
+GitHub no garantiza la puntualidad de las tareas programadas, así que la estación avisa a GitHub al terminar cada observación con `station/notify_github.py`. El script consulta SatNOGS cada 30 segundos hasta que el audio y el waterfall de ese pase están subidos, y entonces lanza el workflow, que publica la web en 1 o 2 minutos. Solo avisa en los pases FM y FMN (variable `NOTIFY_MODES`). Solo usa Python estándar, que ya está en la imagen de satnogs-client.
 
 ### 1. Crear el token
 
