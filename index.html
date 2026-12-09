@@ -94,6 +94,7 @@ footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--mute);fo
     <a href="https://libre.space/">Libre Space Foundation</a>, bajo licencia
     <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
     <span id="gen"></span>
+    Horas en UTC y en EA (hora oficial de España peninsular, CET/CEST). Los ejes de los waterfalls están en UTC.
   </footer>
 </div>
 <dialog id="dlg" aria-label="Detalle de la observación"></dialog>
@@ -102,7 +103,12 @@ footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--mute);fo
 {
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmtDate = s => new Date(s).toLocaleString('es-ES', {dateStyle:'medium', timeStyle:'short'});
+// Todas las horas se muestran en UTC y en hora oficial de España peninsular (EA, Europe/Madrid)
+const fmtIn = (s, tz, date) => new Date(s).toLocaleString('es-ES', date ? {timeZone:tz, day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'} : {timeZone:tz, hour:'2-digit', minute:'2-digit'});
+const dayIn = (s, tz) => new Date(s).toLocaleDateString('en-CA', {timeZone:tz});
+const fmtUTC = s => fmtIn(s, 'UTC', true) + ' UTC';
+const fmtEA = s => fmtIn(s, 'Europe/Madrid', dayIn(s, 'UTC') !== dayIn(s, 'Europe/Madrid')) + ' EA';
+const fmtDate = s => fmtUTC(s) + ' (' + fmtEA(s) + ')';
 const fmtFreq = f => f ? (f/1e6).toFixed(3) + ' MHz' : '—';
 const dur = o => Math.round((new Date(o.end) - new Date(o.start)) / 60000) + ' min';
 const obsUrl = o => 'https://network.satnogs.org/observations/' + encodeURIComponent(o.id) + '/';
@@ -186,7 +192,8 @@ function openObs(id) {
       ${audioHtml(o)}
       ${o.audio && !canOgg ? '<p class="note">Tu navegador no reproduce OGG; descarga el audio desde SatNOGS.</p>' : ''}
       <dl class="meta">
-        <dt>Inicio</dt><dd>${esc(fmtDate(o.start))}</dd><dt>Duración</dt><dd>${dur(o)}</dd>
+        <dt>Inicio UTC</dt><dd>${esc(fmtUTC(o.start))}</dd><dt>Inicio EA</dt><dd>${esc(fmtIn(o.start, 'Europe/Madrid', true))} EA</dd>
+        <dt>Fin</dt><dd>${esc(fmtIn(o.end, 'UTC'))} UTC (${esc(fmtIn(o.end, 'Europe/Madrid'))} EA)</dd><dt>Duración</dt><dd>${dur(o)}</dd>
         <dt>Satélite</dt><dd>NORAD ${esc(o.norad)}</dd><dt>Transmisor</dt><dd style="white-space:normal">${esc(o.desc || '—')}</dd>
         <dt>Modo</dt><dd>${esc(o.mode || '—')}${o.baud ? ' · ' + esc(o.baud) + ' bd' : ''}</dd><dt>Frecuencia</dt><dd>${fmtFreq(o.freq)}</dd>
         <dt>Elevación máx.</dt><dd>${esc(o.elev)}°</dd><dt>Azimut</dt><dd>${esc(o.rise_az)}° → ${esc(o.set_az)}°</dd>
