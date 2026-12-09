@@ -25,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Partir de la última versión de main
+        run: git pull --ff-only origin main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -35,7 +37,11 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add data/observations.json
-          git diff --cached --quiet || (git commit -m "Actualizar observaciones" && git pull --rebase && git push)
+          if ! git diff --cached --quiet; then
+            git commit -m "Actualizar observaciones"
+            # Si otra ejecución subió datos mientras tanto, se queda la versión recién generada
+            for i in 1 2 3; do git push && break; git pull --rebase -X theirs origin main; done
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
