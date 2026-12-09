@@ -26,8 +26,24 @@ API = "https://network.satnogs.org/api/observations/{}/?format=json"
 UA = "satnogs-notify"
 
 
+LOG_PATHS = [os.environ.get("NOTIFY_LOG", ""),
+             os.path.join(os.path.dirname(os.path.abspath(__file__)), "notify.log"),
+             "/tmp/notify_github.log"]
+
+
 def log(msg):
-    print(f"notify_github: {msg}", file=sys.stderr, flush=True)
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC notify_github: {msg}"
+    print(line, file=sys.stderr, flush=True)
+    for path in LOG_PATHS:  # registro en archivo: lo que se escribe en pantalla satnogs-client lo descarta
+        if not path:
+            continue
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line + "
+")
+            return
+        except OSError:
+            continue
 
 
 def token():
@@ -59,6 +75,7 @@ def wait_until_uploaded(obs_id, modes, max_wait):
                 log(f"obs {obs_id}: modo {mode or '?'}, no se publica")
                 return False
             if o.get("payload") and o.get("waterfall"):
+                log(f"obs {obs_id}: audio y waterfall subidos")
                 return True
         except Exception as e:  # red caída, 404 mientras se registra...: seguir intentando
             log(f"obs {obs_id}: consultando SatNOGS ({e})")
@@ -84,6 +101,7 @@ def notify(obs_id, tok):
 
 def main():
     obs_id = sys.argv[1] if len(sys.argv) > 1 else ""
+    log(f"obs {obs_id}: inicio (argumentos: {sys.argv[1:]})")
     tok = token()
     if not tok:
         return
