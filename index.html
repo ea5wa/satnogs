@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base target="_blank"><!-- los enlaces externos se abren en otra pestaña (necesario si se inserta en Google Sites) -->
+<title>Observaciones SatNOGS</title>
+<meta name="description" content="Pases de satélites en FM recibidos por una estación SatNOGS: escucha el audio y mira el waterfall de cada pase.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: un cuaderno de estación de radioaficionado, de noche, técnico pero cercano
+   IDEA: el waterfall es el protagonista; cada pase es una tira de espectro
+   PICTURE: el último pase en grande, luego una galería de waterfalls
+   COLOUR and TYPE: fondo azul petróleo nocturno, cian del espectro, rosa para reproducir; Archivo + Inter
+   LAYOUT: cabecera con la estación, pase destacado, filtros, rejilla de tarjetas, diálogo de detalle */
+:root{color-scheme:dark;--bg:#0b1216;--panel:#121c21;--line:#22323a;--ink:#e8f1f2;--mute:#93a7ad;--cyan:#5fd4c4;--pink:#ff5d8f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;font-weight:700;line-height:1.05;text-wrap:balance;margin:0}
+a{color:var(--cyan)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:clamp(28px,4vw,56px) 0 24px;border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(32px,5vw,52px)}
+.sub{color:var(--mute);margin-top:8px}
+.stats{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:20px}
+.stats b{display:block;font:700 28px/1 Archivo,sans-serif}
+.stats span{color:var(--mute);font-size:14px}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);padding:32px 0;align-items:stretch}
+.hero .wf{height:clamp(300px,48vh,520px);border-radius:10px;overflow:hidden;background:#000;border:1px solid var(--line);cursor:zoom-in}
+.wf img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.hero .info{display:flex;flex-direction:column;gap:14px;justify-content:center}
+.kicker{color:var(--cyan);font-weight:600;font-size:14px}
+.hero h2{font-size:clamp(30px,4vw,44px)}
+dl.meta{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+dl.meta dt{color:var(--mute)}dl.meta dd{margin:0;white-space:nowrap}
+audio{width:100%;height:44px}
+.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--cyan)}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px 0;border-top:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.filters input[type=search],.filters select{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.filters input[type=search]{flex:1 1 220px}
+.filters label{display:flex;align-items:center;gap:8px;color:var(--mute);min-height:44px}
+.count{color:var(--mute);font-size:14px;margin-left:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px;padding:8px 0 24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card .wf{height:220px;background:#000;cursor:zoom-in;position:relative}
+.card .wf::after{content:"";position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(transparent,var(--panel))}
+.card .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.card h3{font-size:19px}
+.card .row{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--mute);font-size:14px}
+.card .row span{white-space:nowrap}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:rgba(95,212,196,.14);color:var(--cyan);white-space:nowrap}
+.card .open{margin-top:auto;align-self:flex-start;background:none;border:0;color:var(--cyan);font:600 14px Inter,sans-serif;padding:8px 0;cursor:pointer;min-height:44px}
+.more{display:flex;justify-content:center;padding-bottom:40px}
+.empty{color:var(--mute);padding:40px 0;text-align:center}
+dialog{width:min(1100px,96vw);max-height:94vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+.dlg{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);max-height:94vh}
+.dlg .full{overflow:auto;background:#000;max-height:94vh}
+.dlg .full img{width:100%;display:block}
+.dlg .side{padding:22px;overflow:auto;display:flex;flex-direction:column;gap:16px}
+.dlg h2{font-size:30px;padding-right:44px}
+.close{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:22px;cursor:pointer}
+.links{display:flex;flex-wrap:wrap;gap:8px 16px}
+.frames{font-size:14px;color:var(--mute)}
+.frames img{max-width:100%;border-radius:6px;margin-top:8px}
+.note{font-size:13px;color:var(--mute)}
+footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--mute);font-size:14px}
+@media(max-width:760px){.hero{grid-template-columns:1fr}.dlg{grid-template-columns:1fr;overflow:auto}.dlg .full{max-height:60vh}.count{margin-left:0;width:100%}}
+@media(prefers-reduced-motion:no-preference){.card{transition:border-color .2s}.card:hover{border-color:#36505a}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">Observaciones SatNOGS</h1>
+    <div class="sub" id="sub">Cargando observaciones…</div>
+    <div class="stats" id="stats"></div>
+  </header>
+  <section class="hero" id="hero" hidden></section>
+  <div class="filters" role="search">
+    <input type="search" id="q" placeholder="Buscar satélite o NORAD…" aria-label="Buscar satélite">
+    <select id="mode" aria-label="Modo"><option value="">Todos los modos</option></select>
+    <select id="elev" aria-label="Elevación mínima"><option value="0">Cualquier elevación</option><option value="20">Elevación ≥ 20°</option><option value="40">Elevación ≥ 40°</option><option value="60">Elevación ≥ 60°</option></select>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="more"><button class="btn" id="more" hidden>Cargar más</button></div>
+  <footer>
+    Datos, audio y waterfalls de <a href="https://network.satnogs.org/">SatNOGS Network</a>, proyecto de la
+    <a href="https://libre.space/">Libre Space Foundation</a>, bajo licencia
+    <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+    <span id="gen"></span>
+  </footer>
+</div>
+<dialog id="dlg" aria-label="Detalle de la observación"></dialog>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate = s => new Date(s).toLocaleString('es-ES', {dateStyle:'medium', timeStyle:'short'});
+const fmtFreq = f => f ? (f/1e6).toFixed(3) + ' MHz' : '—';
+const dur = o => Math.round((new Date(o.end) - new Date(o.start)) / 60000) + ' min';
+const obsUrl = o => 'https://network.satnogs.org/observations/' + encodeURIComponent(o.id) + '/';
+const PAGE = 24;
+let all = [], list = [], shown = 0;
+const canOgg = !!document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"');
+
+function audioHtml(o) {
+  if (o.audio) return `<audio controls preload="none" src="${esc(o.audio)}"></audio>`;
+  if (o.archived && o.archive_url) return `<a href="${esc(o.archive_url)}">Audio archivado en archive.org</a>`;
+  return '<span class="note">Sin audio disponible</span>';
+}
+function wfHtml(o, cls) {
+  return o.waterfall
+    ? `<div class="wf ${cls||''}" data-open="${esc(o.id)}"><img loading="lazy" src="${esc(o.waterfall)}" alt="Waterfall del pase de ${esc(o.sat)}"></div>`
+    : `<div class="wf ${cls||''}" data-open="${esc(o.id)}"></div>`;
+}
+
+function render(data) {
+  const st = data.station || {};
+  all = data.observations || [];
+  document.title = (st.name || 'Estación') + ' · SatNOGS';
+  $('#title').textContent = st.name || 'Observaciones SatNOGS';
+  $('#sub').innerHTML = `Estación SatNOGS <a href="https://network.satnogs.org/stations/${esc(st.id)}/">#${esc(st.id)}</a>` +
+    (st.lat != null ? ` · ${esc(st.lat)}°, ${esc(st.lng)}° · ${esc(st.alt)} m` : '');
+  const sats = new Set(all.map(o => o.sat));
+  const hrs = all.filter(o => o.audio).reduce((t, o) => t + (new Date(o.end) - new Date(o.start)), 0) / 36e5;
+  $('#stats').innerHTML = [[all.length, 'pases FM publicados'], [sats.size, 'satélites distintos'], [hrs.toFixed(1).replace('.', ','), 'horas de audio']]
+    .map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('');
+  $('#gen').textContent = data.generated ? ' Actualizado: ' + fmtDate(data.generated) + '.' : '';
+  [...new Set(all.map(o => o.mode).filter(Boolean))].sort().forEach(m => {
+    const op = document.createElement('option'); op.value = op.textContent = m; $('#mode').append(op);
+  });
+  const h = all.find(o => o.waterfall);
+  if (h) {
+    $('#hero').hidden = false;
+    $('#hero').innerHTML = wfHtml(h) + `<div class="info">
+      <div class="kicker">Último pase · ${esc(fmtDate(h.start))}</div>
+      <h2>${esc(h.sat)}</h2>
+      <dl class="meta"><dt>Modo</dt><dd>${esc(h.mode || '—')}</dd><dt>Frecuencia</dt><dd>${fmtFreq(h.freq)}</dd>
+      <dt>Elevación máx.</dt><dd>${esc(h.elev)}°</dd><dt>Duración</dt><dd>${dur(h)}</dd></dl>
+      ${audioHtml(h)}
+      <div><button class="btn" data-open="${esc(h.id)}">Ver detalle</button></div></div>`;
+  }
+  apply();
+  route();
+}
+
+function apply() {
+  const q = $('#q').value.trim().toLowerCase(), m = $('#mode').value, el = +$('#elev').value;
+  list = all.filter(o => (!q || o.sat.toLowerCase().includes(q) || String(o.norad).includes(q)) &&
+    (!m || o.mode === m) && (o.elev ?? 0) >= el);
+  shown = 0; $('#grid').innerHTML = ''; more();
+  $('#count').textContent = list.length + ' de ' + all.length + ' pases';
+  if (!list.length) $('#grid').innerHTML = '<div class="empty">Ningún pase coincide con el filtro.</div>';
+}
+
+function more() {
+  const chunk = list.slice(shown, shown + PAGE); shown += chunk.length;
+  $('#grid').insertAdjacentHTML('beforeend', chunk.map(o => `<article class="card">
+    ${wfHtml(o)}
+    <div class="body">
+      <h3>${esc(o.sat)}</h3>
+      <div class="row"><span>${esc(fmtDate(o.start))}</span><span>${esc(o.elev)}° máx.</span></div>
+      <div class="row"><span class="tag">${esc(o.mode || '—')}</span><span>${fmtFreq(o.freq)}</span>
+        ${o.demod.length ? `<span class="tag">${o.demod.length} tramas</span>` : ''}</div>
+      ${audioHtml(o)}
+      <button class="open" data-open="${esc(o.id)}">Ver waterfall completo →</button>
+    </div></article>`).join(''));
+  $('#more').hidden = shown >= list.length;
+}
+
+function openObs(id) {
+  const o = all.find(x => String(x.id) === String(id)); if (!o) return;
+  const imgs = o.demod.filter(u => /\.(png|jpe?g|gif|webp)$/i.test(u));
+  $('#dlg').innerHTML = `<button class="close" aria-label="Cerrar">×</button><div class="dlg">
+    <div class="full">${o.waterfall ? `<img src="${esc(o.waterfall)}" alt="Waterfall completo de ${esc(o.sat)}">` : '<p class="note" style="padding:20px">Sin waterfall</p>'}</div>
+    <div class="side">
+      <div class="kicker">Observación #${esc(o.id)}</div>
+      <h2>${esc(o.sat)}</h2>
+      ${audioHtml(o)}
+      ${o.audio && !canOgg ? '<p class="note">Tu navegador no reproduce OGG; descarga el audio desde SatNOGS.</p>' : ''}
+      <dl class="meta">
+        <dt>Inicio</dt><dd>${esc(fmtDate(o.start))}</dd><dt>Duración</dt><dd>${dur(o)}</dd>
+        <dt>Satélite</dt><dd>NORAD ${esc(o.norad)}</dd><dt>Transmisor</dt><dd style="white-space:normal">${esc(o.desc || '—')}</dd>
+        <dt>Modo</dt><dd>${esc(o.mode || '—')}${o.baud ? ' · ' + esc(o.baud) + ' bd' : ''}</dd><dt>Frecuencia</dt><dd>${fmtFreq(o.freq)}</dd>
+        <dt>Elevación máx.</dt><dd>${esc(o.elev)}°</dd><dt>Azimut</dt><dd>${esc(o.rise_az)}° → ${esc(o.set_az)}°</dd>
+      </dl>
+      <div class="frames">${o.demod.length ? o.demod.length + ' tramas o archivos decodificados.' : 'Sin datos decodificados.'}
+        ${imgs.slice(0, 6).map(u => `<img loading="lazy" src="${esc(u)}" alt="Imagen decodificada">`).join('')}</div>
+      <div class="links"><a href="${obsUrl(o)}">Ver en SatNOGS</a>
+        ${o.audio ? `<a href="${esc(o.audio)}">Audio (.ogg)</a>` : ''}
+        ${o.waterfall ? `<a href="${esc(o.waterfall)}">Waterfall (.png)</a>` : ''}
+        ${o.archive_url ? `<a href="${esc(o.archive_url)}">archive.org</a>` : ''}</div>
+    </div></div>`;
+  if (!$('#dlg').open) $('#dlg').showModal();
+  if (location.hash !== '#obs-' + o.id) history.replaceState(null, '', '#obs-' + o.id);
+}
+function closeDlg() {
+  $('#dlg').querySelectorAll('audio').forEach(a => a.pause());
+  if ($('#dlg').open) $('#dlg').close();
+}
+function route() {
+  const m = location.hash.match(/^#obs-(\d+)$/);
+  m ? openObs(m[1]) : closeDlg();
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-open]'); if (t) openObs(t.dataset.open);
+  if (e.target.closest('.close') || e.target === $('#dlg')) closeDlg();
+});
+$('#dlg').addEventListener('close', () => {
+  $('#dlg').querySelectorAll('audio').forEach(a => a.pause());
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+});
+document.addEventListener('play', e => {
+  document.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); });
+}, true);
+window.addEventListener('hashchange', route);
+$('#q').addEventListener('input', apply);
+$('#mode').addEventListener('change', apply);
+$('#elev').addEventListener('change', apply);
+$('#more').addEventListener('click', more);
+
+fetch('data/observations.json', {cache: 'no-cache'})
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(render)
+  .catch(err => { $('#sub').textContent = 'No se pudieron cargar las observaciones (' + err.message + '). Ejecuta fetch_observations.py.'; });
+}
+</script>
+</body>
+</html>
