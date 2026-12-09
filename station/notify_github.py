@@ -39,8 +39,7 @@ def log(msg):
             continue
         try:
             with open(path, "a", encoding="utf-8") as f:
-                f.write(line + "
-")
+                f.write(line + "\n")
             return
         except OSError:
             continue
