@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -35,7 +36,15 @@ def get(url):
                 print(f"429, esperando {wait}s", file=sys.stderr)
                 time.sleep(wait)
                 continue
-            raise
+            if e.code < 500 or attempt == 4:
+                raise
+            print(f"HTTP {e.code}, reintentando", file=sys.stderr)
+            time.sleep(10 * (attempt + 1))
+        except OSError as e:  # red caída o tiempo agotado (incluye URLError)
+            if attempt == 4:
+                raise
+            print(f"Error de red ({e}), reintentando", file=sys.stderr)
+            time.sleep(10 * (attempt + 1))
     raise RuntimeError("Demasiados reintentos")
 
 
