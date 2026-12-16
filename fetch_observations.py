@@ -18,6 +18,7 @@ import urllib.parse
 import urllib.request
 
 API = "https://network.satnogs.org/api/observations/"
+DB_API = "https://db.satnogs.org/api/satellites/"
 UA = "satnogs-station-gallery/1.0"
 
 
@@ -92,6 +93,22 @@ def fetch(args, status, modes, stop_before=None, max_pages=None):
     return out, station
 
 
+def official_names(norads, cached):
+    """Nombre oficial en SatNOGS DB de cada NORAD. El nombre del TLE puede ser genérico ("OBJECT AY").
+
+    Si la consulta falla se conserva el último nombre conocido.
+    """
+    names = dict(cached)
+    for n in sorted(norads):
+        try:
+            res, _ = get(DB_API + "?" + urllib.parse.urlencode({"norad_cat_id": n, "format": "json"}))
+            if res and res[0].get("name"):
+                names[str(n)] = res[0]["name"]
+        except Exception as e:
+            print(f"SatNOGS DB, NORAD {n}: {e}", file=sys.stderr)
+    return names
+
+
 def iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
@@ -132,9 +149,12 @@ def main():
         known[o["id"]] = o
 
     obs = sorted(known.values(), key=lambda o: o["start"], reverse=True)[:args.max]
+    names = official_names({o["norad"] for o in obs if o["norad"]}, old.get("names", {}))
+    for o in obs:
+        o["sat"] = names.get(str(o["norad"]), o["sat"])
     station = station or st2 or old.get("station")
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    data = {"generated": iso(time.time()), "station": station, "observations": obs}
+    data = {"generated": iso(time.time()), "station": station, "names": names, "observations": obs}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"{len(obs)} observaciones guardadas ({len(good)} buenas recientes, {len(recent)} pendientes de validar)")
